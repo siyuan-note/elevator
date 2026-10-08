@@ -31,29 +31,24 @@ const (
 )
 
 func main() {
-	if 3 != len(os.Args) {
-		usage()
-		return
-	}
-
-	switch os.Args[1] {
-	case opAddDefenderExclusion:
-		if err := addDefenderExclusion(os.Args[2], os.Args[3]); err != nil {
-			fmt.Printf("elevator failed: %s", err)
-			return
-		}
-	default:
-		usage()
+	if err := run(os.Args, addDefenderExclusion); err != nil {
+		fmt.Fprintf(os.Stderr, "elevator failed: %s\n", err)
+		os.Exit(1)
 	}
 }
 
-func usage() {
-	fmt.Println("usage: elevator <operation> [arguments]")
-	fmt.Println("operations:")
-	fmt.Printf("  %s <path1> <path2>: add Windows Defender exclusion paths\n", opAddDefenderExclusion)
+func run(args []string, add func(string, string) error) error {
+	if len(args) != 4 || args[1] != opAddDefenderExclusion {
+		return fmt.Errorf("usage: elevator %s <path1> <path2>", opAddDefenderExclusion)
+	}
+	return add(args[2], args[3])
 }
 
 func addDefenderExclusion(path1, path2 string) error {
+	return applyDefenderExclusions(path1, path2, runPowerShell, checkDefenderExclusions)
+}
+
+func applyDefenderExclusions(path1, path2 string, add func(string) error, check func(...string) error) error {
 	// 路径可由用户自由指定，这里校验拒绝包含 cmd.exe 或 PowerShell 元字符的路径，防止路径字符串被解释为命令
 	if err := validatePath(path1); err != nil {
 		return err
@@ -63,17 +58,30 @@ func addDefenderExclusion(path1, path2 string) error {
 	}
 
 	// 直接以 argv 方式执行 powershell，不经过 cmd /c，避免命令行被重新解析
-	script := "Add-MpPreference -ExclusionPath \"" + path1 + "\" , \"" + path2 + "\""
-	cmd := exec.Command("powershell", "-Command", script)
+	script := "Add-MpPreference -ExclusionPath \"" + path1 + "\" , \"" + path2 + "\" -ErrorAction Stop"
+	if err := add(script); err != nil {
+		return err
+	}
+	// 两个路径均被 Defender 确认排除后才返回成功，策略隐藏列表时也按实际扫描效果核验
+	return check(path1, path2)
+}
+
+func runPowerShell(script string) error {
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
 	gulu.CmdAttr(cmd)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("add Defender exclusions: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	return nil
 }
 
 func validatePath(path string) error {
+	if path == "" {
+		return fmt.Errorf("exclusion path is empty")
+	}
 	for _, c := range path {
-		if strings.ContainsRune("&|<>^%!\"'$`", c) {
+		if strings.ContainsRune("&|<>^%!\"'$`\x00\r\n", c) {
 			return fmt.Errorf("path contains invalid character [%s]", string(c))
 		}
 	}
