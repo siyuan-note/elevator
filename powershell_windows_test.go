@@ -18,7 +18,7 @@ func TestDefenderPowerShellErrors(t *testing.T) {
 			// 模拟 Defender cmdlet，非终止错误必须被 ErrorAction Stop 转为失败
 			mock := "function Add-MpPreference { [CmdletBinding()] param([string[]]$ExclusionPath); "
 			if fail {
-				mock += "Write-Error 'Defender policy rejected the change'"
+				mock += "Write-Error 'Defender 策略拒绝添加排除项'"
 			} else {
 				mock += "[IO.File]::WriteAllText('" + strings.ReplaceAll(receipt, "'", "''") + "', (ConvertTo-Json -Compress -InputObject $ExclusionPath))"
 			}
@@ -27,6 +27,9 @@ func TestDefenderPowerShellErrors(t *testing.T) {
 		if fail {
 			if err == nil || checked {
 				t.Fatalf("PowerShell error was accepted: %v, checked=%v", err, checked)
+			}
+			if !strings.Contains(err.Error(), "Defender 策略拒绝添加排除项") {
+				t.Fatalf("localized PowerShell error was lost: %v", err)
 			}
 			continue
 		}

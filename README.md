@@ -9,7 +9,7 @@ https://github.com/siyuan-note/siyuan/issues/13650
 Run the Windows regression tests without linking the administrator manifest:
 
 ```text
-go test main.go defender.go defender_windows.go main_test.go powershell_windows_test.go -count=1
+go test main.go defender.go defender_windows.go report.go main_test.go powershell_windows_test.go report_test.go -count=1
 ```
 
 The tests replace Defender commands and do not modify exclusions. `go test ./...` on Windows links the production manifest and requires elevation; the file-based command above avoids that requirement.

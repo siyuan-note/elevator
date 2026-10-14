@@ -64,6 +64,9 @@ func TestApplyDefenderExclusions(t *testing.T) {
 			if stage == "success" && err != nil || stage != "success" && !errors.Is(err, failure) {
 				t.Fatalf("unexpected result: %v", err)
 			}
+			if stage == "add" && !strings.Contains(err.Error(), "add stage") || stage == "check" && !strings.Contains(err.Error(), "verification stage (Add-MpPreference completed)") {
+				t.Fatalf("failure stage was lost: %v", err)
+			}
 			expected := []string{"add", "check"}
 			if stage == "add" {
 				expected = []string{"add"}
